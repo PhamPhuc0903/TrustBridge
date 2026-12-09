@@ -11,7 +11,7 @@ const files=[];
 function walk(folder){for(const d of fs.readdirSync(folder,{withFileTypes:true})){
   const full=path.join(folder,d.name);
   if(d.isDirectory())walk(full);
-  else if(/\.tsx?$/.test(d.name))files.push(full);
+  else if(/\.tsx?$/.test(d.name)&&!d.name.endsWith('.d.ts'))files.push(full);
 }}
 walk(path.join(root,'client/src'));walk(path.join(root,'server/src'));walk(path.join(root,'server/prisma'));walk(path.join(root,'server/tests'));
 let diagnostics=0,imports=0;

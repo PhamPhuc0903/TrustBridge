@@ -12,6 +12,7 @@ if /i not "%CONFIRM%"=="TEST" (echo Cancelled. & exit /b 0)
 call npm run test:contract || (pause & exit /b 1)
 call npm run test:source || (pause & exit /b 1)
 call npm run test:api || (pause & exit /b 1)
+call npm run test:pilot || (pause & exit /b 1)
 echo.
 echo [PASS] API scenario finished; demo seed was restored.
 pause

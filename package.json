@@ -1,6 +1,6 @@
 {
   "name": "trustbridge-fullstack",
-  "version": "1.1.0",
+  "version": "2.0.0-pilot",
   "private": true,
   "workspaces": [
     "server",
@@ -17,7 +17,11 @@
     "test:api": "node server/tests/e2e.cjs",
     "test:source": "node scripts/source-check.cjs",
     "test:offline": "node scripts/offline-business-tests.cjs",
-    "test:contract": "npm run test:contract -w server"
+    "test:contract": "npm run test:contract -w server",
+    "test:pilot": "node server/tests/pilot.cjs",
+    "db:seed:cloud": "npm run db:seed:cloud -w server",
+    "test:cloud-policy": "node scripts/cloud-policy-check.cjs",
+    "test:cloud": "node scripts/check-cloud.cjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -8,3 +8,10 @@ server/.env
 .idea/
 .vscode/
 coverage/
+
+.env.*
+!.env.example
+client/.env*
+!client/.env.example
+.vercel/
+*.tsbuildinfo

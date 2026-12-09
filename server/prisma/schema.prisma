@@ -24,6 +24,10 @@ model User {
   grantsGiven   AccessGrant[] @relation("StartupGrants")
   investorDeals Deal[] @relation("InvestorDeals")
   audits        AuditLog[]
+  savedPitches SavedPitch[]
+  notifications Notification[]
+  supportTickets SupportTicket[]
+  ndaAcceptances NdaAcceptance[]
   @@map("users")
 }
 
@@ -58,6 +62,8 @@ model Pitch {
   requests       AccessRequest[]
   grants         AccessGrant[]
   deals          Deal[]
+  savedBy        SavedPitch[]
+  ndaAcceptances NdaAcceptance[]
   @@map("pitches")
 }
 
@@ -180,4 +186,52 @@ model AuditLog {
   detail    String   @default("") @db.Text
   createdAt DateTime @default(now())
   @@map("audit_logs")
+}
+
+// Pilot-ready modules: watchlists, notifications, support and e-NDA acknowledgments.
+model SavedPitch {
+  id Int @id @default(autoincrement())
+  userId Int
+  pitchId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  pitch Pitch @relation(fields:[pitchId], references:[id], onDelete:Cascade)
+  createdAt DateTime @default(now())
+  @@unique([userId,pitchId])
+  @@map("saved_pitches")
+}
+model Notification {
+  id Int @id @default(autoincrement())
+  userId Int
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  title String @db.VarChar(180)
+  message String @db.VarChar(800)
+  readAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId,readAt])
+  @@map("notifications")
+}
+model SupportTicket {
+  id Int @id @default(autoincrement())
+  userId Int
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  subject String @db.VarChar(180)
+  description String @db.Text
+  status String @default("OPEN") @db.VarChar(20)
+  adminNote String @default("") @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId,status])
+  @@map("support_tickets")
+}
+model NdaAcceptance {
+  id Int @id @default(autoincrement())
+  userId Int
+  pitchId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  pitch Pitch @relation(fields:[pitchId], references:[id], onDelete:Cascade)
+  pitchVersion Int
+  textVersion String @default("PILOT-1")
+  acceptedAt DateTime @default(now())
+  @@unique([userId,pitchId,pitchVersion])
+  @@map("nda_acceptances")
 }

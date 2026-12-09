@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from './prisma.service';
 import { AiAdapter } from './ai';
 import { PitchDto, ProgressDto, DecisionDto, EvidenceDto, DealDto } from './dto';
+import { NDA_VERSION } from './runtime';
 import { seedDatabase } from './demo.seed';
 
 const DEMO_FEE_BPS = 500n;
@@ -98,8 +99,8 @@ export class TrustbridgeService {
     await this.ownPitch(id,user);
     const updated=await this.db.pitch.updateMany({where:{id,paymentStatus:'UNPAID'},data:{paymentStatus:'DEMO_PAID'}});
     if (!updated.count) throw new ConflictException('Đã ghi nhận phí hồ sơ');
-    await this.audit(user,'SIMULATED_PROFILE_PAYMENT',id,'$10 USD demo only');
-    return {pitch_id:id,status:'DEMO_PAID',amount_minor:1000,currency:'USD',money_mode:'SIMULATION_ONLY'};
+    await this.audit(user,'SIMULATED_PROFILE_PAYMENT',id,'200000 VND pilot simulation only');
+    return {pitch_id:id,status:'DEMO_PAID',amount_minor:200000,currency:'VND',money_mode:'SIMULATION_ONLY'};
   }
   async submitPitch(id:string,user:User) {
     const p=await this.ownPitch(id,user);
@@ -110,7 +111,7 @@ export class TrustbridgeService {
     const approved=score.status==='APPROVED' && !score.is_spam_or_violated;
     // Public summary comes exclusively from non-sensitive, locally selected fields.
     // AI-provided narrative may contain founder names / secrets copied from the input.
-    const safeSummary=`Đánh giá ${this.ai.provider === 'MOCK' ? 'mô phỏng' : 'AI'}: ngành ${p.industry}, điểm tín nhiệm ${score.ai_trust_score}/100. Thông tin tài chính cần thẩm định độc lập.`;
+    const safeSummary=`Đánh giá ${this.ai.provider === 'MOCK' ? 'mô phỏng' : this.ai.provider==='RULES'?'theo quy tắc hồ sơ':'AI'}: ngành ${p.industry}, điểm tín nhiệm ${score.ai_trust_score}/100. Thông tin tài chính cần thẩm định độc lập.`;
     try {
       await this.db.$transaction(async tx=>{
         const result=await tx.pitch.updateMany({where:{id,version:p.version,status:p.status},data:{
@@ -153,13 +154,15 @@ export class TrustbridgeService {
     if (user.role==='STARTUP') return p.startupId===user.id;
     if (user.role==='INVESTOR' && user.ekycVerified && p.status==='PUBLISHED') {
       const grant=await this.db.accessGrant.findUnique({where:{pitchId_investorId:{pitchId:p.id,investorId:user.id}}});
-      return Boolean(grant && !grant.revoked);
+      if (!grant || grant.revoked) return false;
+      const nda=await this.db.ndaAcceptance.findUnique({where:{userId_pitchId_pitchVersion:{userId:user.id,pitchId:p.id,pitchVersion:p.version}}});
+      return nda?.textVersion===NDA_VERSION;
     }
     return false;
   }
   async privateDetails(id:string,user:User) {
     const p=await this.pitch(id);
-    if (!(await this.privateAccess(p,user))) throw new ForbiddenException('Hồ sơ bị khóa, cần Startup cấp quyền');
+    if (!(await this.privateAccess(p,user))) throw new ForbiddenException('Hồ sơ bị khóa: cần Startup cấp quyền và xác nhận điều khoản bảo mật hiện hành');
     await this.audit(user,'VIEW_PRIVATE_PITCH',id);
     return this.privatePitch(p);
   }
@@ -182,6 +185,7 @@ export class TrustbridgeService {
       const req=await this.db.accessRequest.create({data:{pitchId:id,investorId:user.id,
         riskLevel:report.risk_level,similarityPercent:report.similarity_percent,
         warningMessage:report.warning_message,conflictProvider:this.ai.provider}});
+      await this.db.notification.create({data:{userId:p.startupId,title:'Yêu cầu truy cập mới',message:`Nhà đầu tư ${user.displayName} muốn xem hồ sơ ${id}. Mức cảnh báo: ${report.risk_level}.`}});
       await this.audit(user,'REQUEST_ACCESS',id,report.risk_level);
       return this.requestDto(req,user);
     } catch(err) {this.uniqueError(err);throw err;}
@@ -211,6 +215,7 @@ export class TrustbridgeService {
           detail:JSON.stringify({risk:req.riskLevel,acknowledged:!!data.acknowledge_conflict,note:data.note||''})}});
       });
     } catch(err) {this.uniqueError(err);throw err;}
+    await this.db.notification.create({data:{userId:req.investorId,title:'Startup đã xử lý yêu cầu',message:`Yêu cầu xem ${req.pitchId} có trạng thái ${status}.`}});
     const updated=await this.db.accessRequest.findUniqueOrThrow({where:{id}});
     return this.requestDto(updated,req.investor);
   }
@@ -284,6 +289,7 @@ export class TrustbridgeService {
     const updated=await this.db.milestone.updateMany({where:{id,status:{in:['AWAITING_EVIDENCE','LOCKED']}},
       data:{evidence:data.evidence,status:'PENDING_APPROVAL'}});
     if (!updated.count) throw new ConflictException('KPI này không nhận bằng chứng mới');
+    await this.db.notification.create({data:{userId:ms.deal.investorId,title:'Bằng chứng KPI mới',message:`KPI #${ms.sequence} của ${ms.dealId} đang chờ duyệt.`}});
     await this.audit(user,'SUBMIT_KPI_EVIDENCE',String(id));
     return this.dealDto(ms.dealId);
   }
@@ -291,8 +297,8 @@ export class TrustbridgeService {
     const ms=await this.db.milestone.findUnique({where:{id},include:{deal:true}});
     if (!ms) throw new NotFoundException('Không tìm thấy KPI');
     const deal=await this.dealAccess(ms.dealId,user);
-    if (user.role!=='ADMIN' && (user.role!=='INVESTOR'||user.id!==deal.investorId))
-      throw new ForbiddenException('Chỉ Investor của deal hoặc Admin được duyệt KPI');
+    if (user.role!=='INVESTOR'||user.id!==deal.investorId||!user.ekycVerified)
+      throw new ForbiddenException('Chỉ Investor đã xác minh của thương vụ được duyệt KPI');
     if (deal.status!=='SIMULATED_FUNDED'||ms.status!=='PENDING_APPROVAL'||!ms.evidence.trim())
       throw new ConflictException('KPI chưa có bằng chứng hoặc chưa chờ duyệt');
     const prior=await this.db.milestone.findMany({where:{dealId:deal.id,sequence:{lt:ms.sequence}}});
@@ -311,6 +317,7 @@ export class TrustbridgeService {
           detail:JSON.stringify({milestone:id,gross_minor:dollars(ms.grossCents)})}});
       });
     } catch(err) {this.uniqueError(err);throw err;}
+    await this.db.notification.create({data:{userId:deal.pitch.startupId,title:'KPI được phê duyệt',message:`KPI #${ms.sequence} đã giải ngân MÔ PHỎNG. Không có tiền chuyển thật.`}});
     return this.dealDto(deal.id);
   }
   async adminAudit(user:User) {

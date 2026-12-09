@@ -1,3 +1,4 @@
+if(process.env.BASE_URL && !/^http:\/\/(localhost|127\.0\.0\.1):8000\/api\/v1\/?$/.test(process.env.BASE_URL)) throw new Error('Destructive tests are local-only');
 /**
  * TrustBridge local end-to-end API scenario (Node >=20, no extra test runner).
  * DESTRUCTIVE: resets only the local seeded classroom demo database before AND after tests.
@@ -71,6 +72,8 @@ async function run(){
     for(const s of ['Kombucha TeaLab','Nguyễn Thu An','Công thức lên men','SpeakMate AI','Lê Minh Khôi','mô hình nhận diện'])
       assert(!json.includes(s),`private field leaked: ${s}`);
     await expectStatus('/pitches/ST-8821/details',403,{token:hai});
+    await expectStatus('/pitches/ST-9002/details',403,{token:hai});
+    await expectStatus('/pitches/ST-9002/nda/accept',201,{method:'POST',token:hai});
     assert.equal((await expectStatus('/pitches/ST-9002/details',200,{token:hai})).brand_name,'SpeakMate AI');
     await expectStatus('/pitches/ST-9002/details',403,{token:quan});
   });
@@ -82,6 +85,8 @@ async function run(){
     await expectStatus(`/access-requests/${reqId}/decision`,409,{method:'POST',token:tea,body:{action:'APPROVE'}});
     await expectStatus(`/access-requests/${reqId}/decision`,201,{method:'POST',token:tea,body:{action:'APPROVE',acknowledge_conflict:true}});
     await expectStatus(`/access-requests/${reqId}/decision`,409,{method:'POST',token:tea,body:{action:'APPROVE',acknowledge_conflict:true}});
+    await expectStatus('/pitches/ST-8821/details',403,{token:hai});
+    await expectStatus('/pitches/ST-8821/nda/accept',201,{method:'POST',token:hai});
     assert.equal((await expectStatus('/pitches/ST-8821/details',200,{token:hai})).brand_name,'Kombucha TeaLab');
     await expectStatus('/pitches/ST-8821/details',403,{token:quan});
   });
@@ -153,6 +158,7 @@ async function run(){
   await check('New pitch revision revokes previously granted access',async()=>{
     const request=await expectStatus(`/pitches/${draftId}/access-requests`,201,{method:'POST',token:quan});
     await expectStatus(`/access-requests/${request.id}/decision`,201,{method:'POST',token:newStartup,body:{action:'APPROVE'}});
+    await expectStatus(`/pitches/${draftId}/nda/accept`,201,{method:'POST',token:quan});
     await expectStatus(`/pitches/${draftId}/details`,200,{token:quan});
     const edited=await expectStatus(`/pitches/${draftId}`,200,{method:'PATCH',token:newStartup,body:{
       industry:'GreenTech',industry_tags:['greentech','climate'],target_usd:80000,
@@ -166,6 +172,8 @@ async function run(){
     assert.equal(reviewed.status,'APPROVED');
     const again=await expectStatus(`/pitches/${draftId}/access-requests`,201,{method:'POST',token:quan});
     await expectStatus(`/access-requests/${again.id}/decision`,201,{method:'POST',token:newStartup,body:{action:'APPROVE'}});
+    await expectStatus(`/pitches/${draftId}/details`,403,{token:quan});
+    await expectStatus(`/pitches/${draftId}/nda/accept`,201,{method:'POST',token:quan});
     assert.equal((await expectStatus(`/pitches/${draftId}/details`,200,{token:quan})).brand_name,'SECRETPROJECT_FOR_TESTS_V2');
   });
   await check('Admin audit reflects actions and is role protected',async()=>{

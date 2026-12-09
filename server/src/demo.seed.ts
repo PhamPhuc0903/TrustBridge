@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { cloudMode } from './runtime';
 import * as bcrypt from 'bcryptjs';
 export const ACCOUNTS = [
   {email:'hai@demo.test',name:'Trần Hoàng Hải',role:'INVESTOR'},
@@ -9,8 +10,13 @@ export const ACCOUNTS = [
   {email:'admin@demo.test',name:'Admin Demo',role:'ADMIN'},
 ];
 export async function seedDatabase(db:PrismaClient, reset=false) {
+  if (reset && cloudMode()) throw new Error('Reset is forbidden in cloud mode');
   if (reset) {
     // Only for local classroom demo. Never expose in a public environment.
+    await db.notification.deleteMany();
+    await db.supportTicket.deleteMany();
+    await db.savedPitch.deleteMany();
+    await db.ndaAcceptance.deleteMany();
     await db.ledgerEntry.deleteMany();
     await db.payout.deleteMany();
     await db.auditLog.deleteMany();
@@ -24,7 +30,11 @@ export async function seedDatabase(db:PrismaClient, reset=false) {
     await db.user.deleteMany();
   }
   if (await db.user.count()) return;
-  const passwd = await bcrypt.hash('Demo123!', 11);
+  const demoPassword=cloudMode()?process.env.DEMO_PASSWORD:'Demo123!';
+  const adminPassword=cloudMode()?process.env.ADMIN_PASSWORD:'Demo123!';
+  if (!demoPassword || !adminPassword || (cloudMode() && (demoPassword.length<16 || adminPassword.length<16 || demoPassword===adminPassword || demoPassword==='Demo123!' || adminPassword==='Demo123!'))) throw new Error('Cloud seed requires two distinct strong passwords (min 16 chars)');
+  const passwd = await bcrypt.hash(demoPassword, 12);
+  const adminHash=await bcrypt.hash(adminPassword,12);
   const users = new Map<string, number>();
   for (const account of ACCOUNTS) {
     const holdings = account.email==='hai@demo.test' ? [
@@ -34,7 +44,7 @@ export async function seedDatabase(db:PrismaClient, reset=false) {
       {company:'NextGen Ventures (Logistics & BĐS)',tags:['logistics','real_estate']}
     ] : [];
     const user = await db.user.create({data:{email:account.email,displayName:account.name,
-      role:account.role,passwordHash:passwd,ekycVerified:account.role==='INVESTOR',holdings}});
+      role:account.role,passwordHash:account.role==='ADMIN'?adminHash:passwd,ekycVerified:account.role==='INVESTOR',holdings}});
     users.set(account.email,user.id);
   }
   const uid=(email:string)=>users.get(email)!;
@@ -90,5 +100,9 @@ export async function seedDatabase(db:PrismaClient, reset=false) {
       {account:'DEMO_ESCROW',signedCents:-6000000n},
       {account:'PLATFORM_FEE',signedCents:300000n},
       {account:'STARTUP',signedCents:5700000n}]}}});
+  await db.notification.createMany({data:[
+    {userId:uid('tea@demo.test'),title:'Yêu cầu truy cập mới',message:'Nhà đầu tư Nguyễn Minh Quân đã yêu cầu xem hồ sơ ST-8821.'},
+    {userId:uid('hai@demo.test'),title:'Cột mốc chờ duyệt',message:'KPI số 2 của ESC-904 đang chờ phê duyệt giải ngân mô phỏng.'},
+  ]});
   await db.auditLog.create({data:{action:'SEED_DEMO',subject:'DATABASE',detail:'Fictional classroom demonstration only'}});
 }

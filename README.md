@@ -1,213 +1,96 @@
-# TrustBridge — Full-stack Investment Workspace (Windows Final v1.1)
+# TrustBridge v3 — Windows & Cloud Pilot
 
-**A complete classroom demonstration of a privacy-first, two-sided early-stage investment platform.** This repository contains **both frontend and backend**, not just an API sample.
+**Bắt đầu tại đây:** [Hướng dẫn deploy Vercel/Render/Neon](docs/DEPLOY_V3.md) · [Kịch bản demo](docs/DEMO_V3.md) · [Kết quả kiểm tra v3](docs/VERIFICATION_V3.md).
 
-> **IMPORTANT:** AI ratings, eKYC verification, profile payments, escrow deposits, disbursements and company information in the seeded dataset are **simulated and fictional**. This is a product demonstration for BUS1125, not an investment service or payment platform. Do not deploy this repository to the public Internet.
+Bản v3 giữ 50 API của v2, thêm landing page, NDA trước khi mở hồ sơ, KPI tùy chỉnh, xem ledger, chế độ rules, cloud invite và cấu hình triển khai. Local dùng Docker; cloud dùng mật khẩu riêng, không có reset. Phần dưới là hướng dẫn v2 được giữ để tra cứu kiến trúc và API; ưu tiên tài liệu v3 nếu khác nhau.
 
-## Technology (fixed)
+---
 
-| Layer | Technology |
-|---|---|
-| Frontend | **React 18 + TypeScript + Vite + React Router + Lucide**, custom responsive CSS |
-| Backend | **NestJS + TypeScript**, REST endpoints, validation, JWT + RBAC, Swagger |
-| Database | **PostgreSQL 16 + Prisma ORM** |
-| AI | Provider adapter: deterministic MOCK by default; replaceable HTTP service |
-| Escrow | Transaction-backed **simulator** (no real funds) |
-| Dev environment | Docker Compose for PostgreSQL; npm workspaces; Vite proxy |
+# TrustBridge Pilot v2 — Full-stack local Windows
 
-The project's original HTML design reference and BUS1125 business-plan material provided the core domain: 4-stage workflow, 3-layer privacy model, 10 updates/month, $5–$10 pitch fee (demo uses $10) and 5% escrow fee. Extended future-facing ideas such as SPV, e-NDA, advisor marketplace, payment gateway, private object storage, and real eKYC **are intentionally outside the live MVP**.
+**Đồ án BUS1125 · Cổng kết nối Startup và Investor**. Bộ source phát triển từ `TrustBridge-main.zip` người dùng cung cấp, không thay stack ban đầu.
 
-## Quick start — Windows (recommended local release)
+**50 endpoints /api/v1**, React + TypeScript + Vite, NestJS + TypeScript, PostgreSQL 16 + Prisma, Swagger. Có dữ liệu mẫu giúp trình chiếu nhưng người dùng cũng có thể tự đăng ký và lưu dữ liệu thật trong PostgreSQL. **Đây là PILOT thông tin**, không phải sàn giao dịch tài chính được cấp phép.
 
-Prerequisites: **Node.js 20+** (22 recommended), **Docker Desktop** running, Internet to install npm packages and the PostgreSQL image.
+## 1. Chạy trên Windows
 
-1. Extract the project ZIP to a normal folder (not inside another ZIP).
-2. Start **Docker Desktop**, then double-click **`start_windows.bat`** from the project root. It checks ports 8000/5173, starts PostgreSQL, installs packages, generates the Prisma client, synchronizes the schema, seeds accounts, **builds frontend/backend**, runs unit/source checks, then starts the web and API. The first launch needs Internet for npm and the PostgreSQL Docker image.
-3. Open **http://localhost:5173** in the browser. Backend Swagger is **http://localhost:8000/docs**.
-4. To verify complete API flows, open a **second** command window and double-click **`verify_windows.bat`**. Confirm `TEST` when asked. **It resets the demo database before and after verification**. Do this before presenting, not in the middle of a live demo.
+Yêu cầu: Windows 10/11, Node.js **20+**, Docker Desktop (bật Engine), mạng Internet cho lần đầu cài npm.
 
-**Manual PowerShell commands** from project root:
+1. Giải nén ZIP vào thư mục không dấu/không quá sâu, ví dụ `D:\TrustBridge`.
+2. Mở Docker Desktop, chờ trạng thái Engine Running.
+3. Trong thư mục gốc nhấp đúp `start_windows.bat` (hoặc Terminal PowerShell chạy `./start_windows.bat`). **Giữ terminal mở**.
+4. Đợi script hoàn tất cài npm → generate Prisma → db push → seed → build → test → chạy cả web/API.
+5. Mở **http://localhost:5173** (React) và **http://localhost:8000/docs** (Swagger).
+
+Backend API: `http://localhost:8000/api/v1/health`. PostgreSQL container map cổng `55432` trên máy Windows, hạn chế đụng Postgres cục bộ.
+
+Nếu muốn chạy lệnh thủ công (PowerShell tại thư mục gốc):
 
 ```powershell
 Copy-Item server/.env.example server/.env
-# Change JWT_SECRET inside server/.env to any unique 32+ character secret.
+# Thay JWT_SECRET trong server/.env bằng chuỗi ngẫu nhiên dài hơn 32 ký tự nếu lưu dữ liệu pilot thật
 docker compose up -d --wait
 npm install
 npm run db:generate
 npm run db:push
 npm run db:seed
+npm run build
+npm run test
 npm run dev
 ```
 
-The script copies `.env.example` if `.env` is missing. Windows preflight detects ports occupied by a previous FastAPI/NestJS/Vite instance instead of accidentally connecting to it. For classroom localhost only, its example secret is acceptable as a temporary development default; **never use the sample secret or demo users on an Internet-facing host**.
+### Tài khoản trình chiếu được seed
 
-## macOS / Linux
+Mật khẩu chung **`Demo123!`**, các email mẫu: `admin@demo.test`, `hai@demo.test`, `quan@demo.test`, `tea@demo.test`, `speak@demo.test`, `new@demo.test`. Chỉ dùng cho localhost. Để dùng với người dùng tự tạo, đăng ký tại `/register` và đổi mật khẩu; tuyệt đối không triển khai tài khoản demo có mật khẩu mặc định lên Internet.
 
-```bash
-./start_unix.sh
-```
+## 2. Luồng nghiệp vụ end-to-end
 
-Or use the same manual commands as above (`cp server/.env.example server/.env`).
+1. **Đăng ký:** Startup tự tạo tài khoản; Investor tự đăng ký nhưng sẽ không thấy feed trước khi admin đánh dấu xác minh pilot. Xác thực này **không phải eKYC thật**.
+2. **Startup:** tạo hồ sơ, sửa hồ sơ, ghi nhận phí 200.000 VNĐ mô phỏng, gửi AI review, theo dõi lịch sử review và đăng tối đa 10 cập nhật/tháng.
+3. **Investor:** tìm hồ sơ ẩn danh, lọc ngành, lưu dự án, kê khai danh mục sở hữu, gửi Request Access.
+4. **Conflict Shield:** hệ thống so khớp nhóm ngành trong danh mục khai báo, cảnh báo đỏ nếu trùng ngành; Startup phê duyệt hoặc từ chối. Xác nhận rủi ro bắt buộc khi có RED_ALERT.
+5. **Thông tin chi tiết:** chỉ Startup chủ hồ sơ, admin và Investor được cấp quyền mới thấy thông tin riêng; có ghi nhật ký xem và có thể xác nhận nguyên tắc e-NDA pilot (không phải chữ ký có giá trị pháp lý).
+6. **Deal:** Investor được cấp quyền tạo hợp đồng KPI với tỷ lệ cộng đủ 100%; startup nộp bằng chứng; Investor phê duyệt mỗi milestone. **Tiền hoàn toàn mô phỏng**; ledger hạch toán 5% phí và kiểm tra tổng bút toán bằng 0.
+7. **Vận hành:** thông báo, trung tâm hỗ trợ, sửa hồ sơ cá nhân/mật khẩu, admin quản lý tài khoản, xem số liệu và audit log.
 
-**Ports:**
+## 3. Các module
 
-- `http://localhost:5173` — React frontend (Vite hot reload)
-- `http://localhost:8000` — NestJS API (after `npm run build`, NestJS can also serve the built React site here)
-- `http://localhost:8000/docs` — Swagger/OpenAPI
-- `http://localhost:8000/api/v1/health` — API identity (`NESTJS_POSTGRES_PRISMA`)
-- `http://localhost:8000/api/v1/ready` — PostgreSQL live readiness check
-- PostgreSQL host `127.0.0.1:55432` (container port 5432)
-
-Port **55432** is used on Windows to avoid collisions with an existing local PostgreSQL service or an older TrustBridge Docker project. If it is occupied, change `127.0.0.1:55432:5432` in `docker-compose.yml` and the corresponding `localhost:55432` in `server/.env` to another free host port. The container still listens on 5432.
-
-**If `localhost:8000` shows an old v0.1 screen:** terminate the old server that occupied port 8000. Use **port 5173 for the React UI** and **port 8000 for API/Swagger**, then hard refresh `Ctrl+F5`.
-
-## Sample accounts
-
-Every seeded demo user uses **`Demo123!`**. Choose an account on the login screen or enter credentials yourself.
-
-| Email | Role | Demo action |
+| Nhóm | Màn hình React | API liên quan |
 |---|---|---|
-| `hai@demo.test` | Investor | Browse Blind Feed, request TeaLab, approve SpeakMate KPI 2 |
-| `quan@demo.test` | Investor | Request TeaLab without conflict |
-| `tea@demo.test` | Startup | Inspect red conflict alert and decide who sees TeaLab |
-| `speak@demo.test` | Startup | See SpeakMate AI and submit KPI evidence |
-| `new@demo.test` | Startup | Create a completely new pitch → simulated $10 payment → AI MOCK review |
-| `admin@demo.test` | Admin | View audit logs and reset data (localhost only) |
+| Auth / hồ sơ | `/login`, `/register`, `/app/account` | auth, me, profile, change-password |
+| Startup | `/app/pitch` | pitches CRUD, progress, AI reviews |
+| Investor | `/app/discover`, `/app/saved`, `/app/access` | blind feed, save, request, withdraw, holdings |
+| NDA pilot | Modal hồ sơ được cấp quyền | NDA acknowledgement, NDA status |
+| Deals | `/app/deals` | deals, milestones, payout ledger |
+| Thông báo | `/app/notifications` | notifications, unread, read |
+| Hỗ trợ | `/app/support` | tickets, admin resolution |
+| Admin | `/app/users`, `/app/audit` | users, verification, audit, dashboard |
 
-### Presentation script (approximately 5–8 minutes)
+**Danh sách 49 tuyến API:** xem [`docs/API_V2_PILOT.md`](docs/API_V2_PILOT.md).
 
-1. Open React login; select **Investor Hải**. On Overview show the metrics and the 4-stage flow. In **Khám phá dự án**, point out that the TeaLab identity is intentionally invisible. Show DevTools Network to demonstrate that private fields do **not** appear in `/api/v1/pitches/feed`.
-2. Click **Yêu cầu truy cập** for `ST-8821`. Switch user to **Startup TeaLab**. Go to **Yêu cầu nhà đầu tư**; the system flags Hải's RoyalTea holdings as a red conflict. Acknowledge the warning to grant access (or reject and discuss privacy first).
-3. Switch back to **Investor Hải**. A granted pitch can now be opened via a **separate protected API**, showing founder, brand and confidential information.
-4. Open **Danh mục & Escrow** and inspect `ESC-904` for SpeakMate AI: KPI 1 already paid, KPI 2 awaits approval, KPI 3 is locked. Approve KPI 2, see gross $80,000, fee $4,000, net $76,000 (**simulated**).
-5. Try the same payout endpoint again via Swagger; the backend should return **409**, with no second payout ledger entry.
-6. For a full creation demo, choose **Startup Mới** → create pitch → simulated $10 fee → AI Review → investor feed.
-7. Log in Admin → Audit log → optionally Reset. Reset invalidates every existing JWT via per-user `authVersion`; log in again.
+## 4. Kiểm thử trên Windows
 
-See [`docs/DEMO_SCENARIO.md`](docs/DEMO_SCENARIO.md) for a click-by-click table.
+- `npm run build` — build React và NestJS. 
+- `npm run test` — unit/offline contract và phân quyền, không thay đổi DB.
+- `npm run test:api` — kịch bản nghiệp vụ cũ qua API thực.
+- `npm run test:pilot` — kịch bản mới: đăng ký, xác minh, saved pitches, yêu cầu, hỗ trợ, thông báo, admin, sổ cái.
+- `verify_windows.bat` — sau khi website đã chạy, gõ `TEST` để chạy API tests. **CẢNH BÁO:** các bài e2e reset dữ liệu demo trước/sau; không dùng với dữ liệu cần giữ.
 
-## Features
+Lưu ý: `npm run test:pilot` tự reset ở cuối, `test:api` reset đầu/cuối; cả hai chỉ được chạy trên cơ sở dữ liệu demo cục bộ.
 
-**Investor workspace**
-- Role-specific overview dashboard: pitch count, grants, deals, simulated released funds.
-- Blind pitch feed with keyword search, industry filter and sort by AI Score/capital.
-- Request access to restricted pitches and track request status.
-- Protected detailed profile modal (only when AccessGrant exists).
-- Create simulated deal after approval, with default KPI allocation 30% / 40% / 30%.
-- Review submitted evidence and approve simulator payouts.
+## 5. Chính sách tiền, AI và quy định thực tế
 
-**Startup workspace**
-- Company/pitch dashboard, private content, AI score breakdown.
-- Create/edit pitch (one per Startup) with DTO validation; editing revokes old access grants/requests and requires a new AI review.
-- Simulated $10 profile fee, MOCK AI review and publication.
-- Add up to 10 progress updates per calendar month and display history.
-- Review identity/holdings on access requests, with conspicuous conflict warnings.
-- Explicit warning acknowledgement before granting access on a RED_ALERT request.
-- Submit milestone evidence after previous milestones are completed.
+- TrustBridge pilot **không nhận, giữ, môi giới hoặc chuyển tiền thật**. `SIMULATED_FUNDED`/`SIMULATED_PAID` chỉ là trạng thái trong PostgreSQL. Tài khoản ký quỹ và chuyển tiền thật cần hợp tác với tổ chức có thẩm quyền và hoàn tất rà soát pháp lý.
+- AI mock trả điểm minh họa; `AI_MODE=http` cho phép thay bằng dịch vụ AI tùy biến có hợp đồng/kiểm soát riêng tư. Không phải thẩm định đầu tư chuyên nghiệp.
+- Admin verification là xác minh nội bộ thủ công, **không phải eKYC/AML**. Trước khi dùng thực tế phải tích hợp đối tác phù hợp, chính sách bảo vệ dữ liệu, đồng ý và minh chứng kiểm tra.
+- Xác nhận NDA pilot chỉ ghi nhận thời điểm đồng ý, **không phải hợp đồng ký điện tử có giá trị pháp lý**.
+- Bản này chưa có upload Pitch Deck bảo mật, email verification/MFA, giữ tiền/thu phí thật, hạ tầng production và chứng nhận tuân thủ. Không triển khai công khai nếu chưa bổ sung.
 
-**Admin workspace**
-- Basic platform summary and recent audit logs.
-- Search last 50 audit events.
-- Reset seeded demo data **only from localhost**.
+## 6. Cấu trúc và tài liệu
 
-**Security and correctness included in demo**
-- Password hashes with bcrypt; bearer JWT; NestJS AuthGuard and ownership checks.
-- Blind Feed builds DTO from **explicit public allowlist**, never uses CSS blur for security.
-- Access request unique per pitch+investor and grant unique per investor+pitch.
-- AI conflict warning acknowledgement enforced by backend for RED_ALERT.
-- Updates limit enforced atomically at database level with current month tracking (Asia/Ho_Chi_Minh).
-- Escrow milestone payment uses Prisma transaction + unique payout and 3 ledger entries (debit escrow, fee credit, startup credit).
-- Sensitive action audit logs; no private data returned from blind API.
-- Frontend network errors, loading, empty state, filters, dialogs, responsive layout.
+- `client/` — SPA React; `server/src/` — NestJS controllers/services; `server/prisma/` — schema và seed.
+- `docs/API_V2_PILOT.md` — inventory đầy đủ API, quyền và giới hạn.
+- `docs/VERIFICATION_V2.md` — kiểm tra đã thực thi và chưa thể thực thi.
+- `docs/PRODUCT_SCOPE_V2.md` — phân tích liên kết báo cáo BUS1125 và tính năng.
 
-## File layout
-
-```text
-trustbridge-fullstack/
-├── client/
-│   ├── src/
-│   │   ├── components/      # App shell/sidebar, badges, modal, cards, states
-│   │   ├── context/         # Authentication, toast notifications
-│   │   ├── lib/api.ts       # Typed HTTP client, error handling, formatting
-│   │   ├── pages/           # Login, Home, Discover, Pitch, Access, Deals, Audit
-│   │   ├── types.ts         # Shared API data shapes for UI
-│   │   ├── main.tsx         # Routes + role-based navigation
-│   │   └── styles.css       # Fully responsive design system
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── package.json
-├── server/
-│   ├── prisma/schema.prisma
-│   ├── prisma/seed.ts
-│   ├── src/               # NestJS API, auth, AI adapter, service, seed
-│   ├── tests/             # Jest rules, static contract, smoke scenario
-│   └── .env.example
-├── docs/
-├── docker-compose.yml
-├── start_windows.bat
-├── start_unix.sh
-└── package.json         # npm workspaces
-```
-
-## Build and verification
-
-```bash
-npm run build        # Compile React TypeScript/Vite and NestJS
-npm run test         # Jest backend unit tests + static API/frontend contract checks
-node server/tests/smoke.cjs    # Only after running API + PostgreSQL; mutates demo DB
-```
-
-After build, stop `npm run dev`, then run `npm start`: the NestJS server on port 8000 also serves the React SPA from `client/dist`. The Vite dev server is not required for this mode. **Do not attempt `npm start` before `npm run build`**.
-
-### Testing status of this distribution
-
-Source-level checks have been executed using TypeScript parser and zero-dependency contract tests. **This delivery has not been fully built or run end-to-end against PostgreSQL in the generating environment**, because external npm package retrieval and Docker runtime are unavailable there. You should run `npm install`, `npm run build`, `npm run test` and the smoke test on your own machine; any runtime issue can then be diagnosed from the exact terminal error.
-
-## Connecting Hoàng's AI
-
-The adapter lives in `server/src/ai.ts`. Default `.env`: `AI_MODE=mock`. For a real AI HTTP service, provide `AI_MODE=http`, `AI_BASE_URL`, `AI_SERVICE_TOKEN`, and implement:
-
-- `POST /review-pitch` — response with `pitch_id`, `status`, `ai_trust_score`, `agent_breakdown`, `public_ai_summary`, `is_spam_or_violated`, `model_version`.
-- `POST /conflict-check` — response with `has_conflict`, `risk_level`, `similarity_percent`, `warning_message`, `model_version`.
-
-Backend validates AI responses and times out after 5 seconds. AI does not have permission to create grants or disburse funds.
-
-## Explicitly out of scope (not implemented)
-
-Real eKYC/AML, real bank escrow, digital signatures or legally enforceable e-NDA, SPV/cap table, business data marketplace, real AI LLM evaluation, upload to private object storage, payment receipts, chat, multi-organization membership, investment suitability, production observability, secure refresh-token authentication and compliance auditing. The attached business plan describes some of these as **future product ambitions**; the UI does not represent them as delivered features.
-
-**Project status:** Complete source for a serious classroom MVP, not production software. Never use it to handle financial assets or real personal/company secrets.
-
-
-## Windows final QA and real test status
-
-The application is built for a **local classroom demonstration only**. There is no real KYC, bank account, bank escrow, money transfer, contract signature or legally valid SPV integration. `DEMO` badges are intentional. Avoid real personal records and real financial information.
-
-**Two different verification modes**:
-
-```powershell
-# Zero-dependency contract / syntax / mocked service runtime checks:
-node server/tests/contract-check.cjs
-node scripts/source-check.cjs
-node scripts/offline-business-tests.cjs
-
-# After npm install + Docker PostgreSQL + npm run dev:
-npm run build       # TS typecheck, Vite bundling, Nest production compilation
-npm run test        # Jest policies + static and offline checks
-npm run test:api    # DESTRUCTIVE: reset seed, run live API scenario, restore seed
-```
-
-**`verify_windows.bat` is destructive to demo-only data** and will ask for `TEST` explicitly. The test exercises authentication, privacy of Blind Feed, role restrictions, conflict acknowledgement, milestone payouts, double-release prevention, 10/month updates, pitch publishing and pitch-revision grant revocation. It restores the original sample scenario in a `finally` block.
-
-**Important validation limit:** This delivery environment has Node.js and TypeScript but no Docker daemon or access to the npm registry. Syntax/source contract checks and mocked-service runtime checks were run here; a real `npm run build`, Jest run and PostgreSQL HTTP scenario **must still be executed on your Windows computer**. Do not claim the latter passed until the Windows verification prints success. See [`docs/VERIFICATION_REPORT.md`](docs/VERIFICATION_REPORT.md).
-
-### Troubleshooting
-
-- **Old, unstyled FastAPI page on port 8000:** close the previous server; open the React frontend on **port 5173**. Use `scripts/check-ports.ps1` to identify programs holding 8000/5173.
-- **`npm install` fails:** verify Internet connectivity and retry; the ZIP does not contain `node_modules`.
-- **`docker compose up` fails:** start Docker Desktop (Linux containers mode) and check port 55432.
-- **`/ready` returns 500:** database connection not ready; inspect `docker compose logs postgres` and `server/.env`.
-- **Browser opens but API operations fail:** confirm terminal shows both `[API]` and `[WEB]`, inspect browser Network tab, and check Swagger at `/docs`.
-- **After Admin Reset, you see authentication errors:** reset intentionally revokes every token; log out and sign in again.
-- **Back up user-created demo content before running `verify_windows.bat`:** all entries are deliberately removed when seed is restored.
+**Báo cáo nguồn:** `BUS1125T2 (2).docx`; các chỉ tiêu tài chính của báo cáo là dự báo trong môn học, không được hiển thị như kết quả đạt được của ứng dụng.

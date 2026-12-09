@@ -2,6 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Patch, 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { User } from '@prisma/client';
 import { Request } from 'express';
+import { cloudMode, registrationOpen } from './runtime';
 import { ACCOUNTS } from './demo.seed';
 import { PrismaService } from './prisma.service';
 import { AuthGuard, CurrentUser } from './auth';
@@ -14,11 +15,11 @@ export class HealthController {
   constructor(private readonly db: PrismaService) {}
   @Get('ready') async ready() {
     await this.db.$queryRaw`SELECT 1`;
-    return {status:'ready',database:'POSTGRESQL',mode:'CLASS_DEMO'};
+    return {status:'ready',database:'POSTGRESQL',mode:cloudMode()?'PILOT_CLOUD':'PILOT_LOCAL'};
   }
-  @Get('health') health() {return {status:'ok',mode:'CLASS_DEMO',stack:'NESTJS_POSTGRES_PRISMA',ai:process.env.AI_MODE==='http'?'HTTP':'MOCK',escrow:'SIMULATOR'};}
+  @Get('health') health() {return {status:'ok',mode:cloudMode()?'PILOT_CLOUD':'PILOT_LOCAL',stack:'NESTJS_POSTGRES_PRISMA',ai:process.env.AI_MODE==='http'?'HTTP_AI':process.env.AI_MODE==='rules'?'RULES':'MOCK',escrow:'SIMULATOR',demo_accounts:!cloudMode(),registration_open:registrationOpen(),invite_required:cloudMode(),swagger_enabled:!cloudMode()||process.env.ENABLE_SWAGGER==='true'};}
   // Demo-only convenience; credentials must be removed before any external deployment.
-  @Get('demo/accounts') accounts() {return ACCOUNTS.map(a=>({...a,password:'Demo123!'}));}
+  @Get('demo/accounts') accounts() {return cloudMode()?[]:ACCOUNTS.map(a=>({...a}));}
 }
 
 @ApiTags('Pitches, Access, Deals')
@@ -54,6 +55,7 @@ export class TrustbridgeController {
 export class DemoController {
   constructor(private readonly service:TrustbridgeService) {}
   @Post('demo/reset') reset(@CurrentUser() user:User,@Req() req:Request) {
+    if (cloudMode()) throw new ForbiddenException('Reset bị vô hiệu hóa trên cloud');
     const ip=req.ip || req.socket.remoteAddress || '';
     if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip)) throw new ForbiddenException('Demo reset chỉ khả dụng trên localhost');
     return this.service.reset(user);

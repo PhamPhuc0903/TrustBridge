@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0"
-title TrustBridge 1.1 - Windows Demo
+title TrustBridge 3.0 - Windows & Cloud Pilot
 where node >nul 2>&1 || (echo [ERROR] Install Node.js 20+ first. & pause & exit /b 1)
 where npm >nul 2>&1 || (echo [ERROR] npm is missing. Reinstall Node.js. & pause & exit /b 1)
 where docker >nul 2>&1 || (echo [ERROR] Install and start Docker Desktop first. & pause & exit /b 1)

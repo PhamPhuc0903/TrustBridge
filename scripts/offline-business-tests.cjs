@@ -20,7 +20,7 @@ const mocks={
   '@nestjs/common':{BadRequestException,ConflictException,ForbiddenException,NotFoundException,Injectable:()=>c=>c},
   '@prisma/client':{Prisma:{TransactionIsolationLevel:{Serializable:'Serializable'}}},
   './prisma.service':{PrismaService:class{}}, './ai':{AiAdapter:class{}},
-  './dto':{},'./demo.seed':{seedDatabase:async()=>{}}
+  './dto':{},'./runtime':{NDA_VERSION:'PILOT-1'},'./demo.seed':{seedDatabase:async()=>{}}
 };
 const mod={exports:{}};
 new Function('require','module','exports',code)((name)=>{
@@ -49,6 +49,13 @@ async function test(name,fn){await fn();console.log(`  [PASS] ${name}`);passed++
   await test('Unapproved investor cannot read private pitch',async()=>{
     const db={pitch:{findUnique:async()=>pitch},accessGrant:{findUnique:async()=>null}};
     await assert.rejects(new TrustbridgeService(db,{}).privateDetails(pitch.id,userInvestor),ForbiddenException);
+  });
+  await test('Approved investor must accept NDA before viewing private details',async()=>{
+    const db={pitch:{findUnique:async()=>pitch},accessGrant:{findUnique:async()=>({revoked:false})},ndaAcceptance:{findUnique:async()=>null}};
+    await assert.rejects(new TrustbridgeService(db,{}).privateDetails(pitch.id,userInvestor),ForbiddenException);
+    db.ndaAcceptance.findUnique=async()=>({textVersion:'PILOT-1'});
+    db.auditLog={create:async()=>({})};
+    assert.equal((await new TrustbridgeService(db,{}).privateDetails(pitch.id,userInvestor)).brand_name,'SECRET_BRAND');
   });
   await test('Approval requires acknowledgement of red conflict',async()=>{
     const db={accessRequest:{findUnique:async()=>({id:7,pitchId:pitch.id,pitch:{startupId:7},

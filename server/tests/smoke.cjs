@@ -22,6 +22,8 @@ async function login(email){const r=await req('/auth/login',null,'POST',{email,p
   assert.equal(badApproval.status,409);
   const approved=await req(`/access-requests/${request.data.id}/decision`,tea,'POST',{action:'APPROVE',acknowledge_conflict:true});
   assert.equal(approved.status,201);
+  assert.equal((await req('/pitches/ST-8821/details',hai)).status,403);
+  assert.equal((await req('/pitches/ST-8821/nda/accept',hai,'POST')).status,201);
   const detail=await req('/pitches/ST-8821/details',hai);assert.equal(detail.status,200);
   assert.equal(detail.data.brand_name,'Kombucha TeaLab');
   const deals=await req('/deals',hai);const deal=deals.data.find(x=>x.id==='ESC-904');assert(deal);

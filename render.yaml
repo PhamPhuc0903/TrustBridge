@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: trustbridge-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build -w server
+    startCommand: npm run start
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: APP_MODE
+        value: cloud
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: AI_MODE
+        value: rules
+      - key: ENABLE_SWAGGER
+        value: 'false'
+      - key: REGISTRATION_CODE
+        sync: false
